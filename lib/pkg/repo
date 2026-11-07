@@ -1,0 +1,26 @@
+repo_root() {
+	echo "$MUTINY_REPO"
+}
+
+recipe_find() {
+	for c in core extra; do
+		if [ -d "$MUTINY_REPO/$c/$1" ]; then
+			echo "$MUTINY_REPO/$c/$1"
+			return 0
+		fi
+	done
+	echo "repo: no recipe for $1" >&2
+	return 1
+}
+
+recipe_list() {
+	for c in core extra; do
+		for d in "$MUTINY_REPO/$c"/*; do
+			[ -d "$d" ] && echo "${d##*/}"
+		done
+	done
+}
+
+recipe_field() {
+	cat "$1/$2"
+}
