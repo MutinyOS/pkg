@@ -1,0 +1,9 @@
+checksum_of() {
+	[ -f "$1" ] || return 1
+	digest=$(sha256sum "$1") || return 1
+	echo "${digest%% *}"
+}
+
+checksum_verify() {
+	[ "$(checksum_of "$1")" = "$2" ]
+}
