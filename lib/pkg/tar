@@ -1,0 +1,8 @@
+tar_pack() {
+	tar -czf "$2" -C "$(dirname "$1")" "$(basename "$1")"
+}
+
+tar_unpack() {
+	mkdir -p "$2" || return 1
+	tar -xzf "$1" -C "$2"
+}
