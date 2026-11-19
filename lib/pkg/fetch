@@ -1,0 +1,4 @@
+fetch() {
+	wget -O "$2" "$1" || { rm -f "$2"; echo "fetch: cannot get $1" >&2; return 1; }
+	[ -s "$2" ] || { rm -f "$2"; echo "fetch: empty file from $1" >&2; return 1; }
+}
