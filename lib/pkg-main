@@ -1,0 +1,44 @@
+# the subcommands, split out so bin/pkg stays short
+pkg_get() {
+	mkdir -p "$MUTINY_BUILD/$1" || return 1
+	for u in $(recipe_field "$2" sources); do
+		fetch "$u" "$MUTINY_BUILD/$1/${u##*/}" || return 1
+	done
+}
+
+pkg_install() {
+	order=$(deps_resolve "$1") || { echo "pkg: cannot resolve $1" >&2; exit 1; }
+	for n in $order; do
+		echo "installing $n"
+	done
+}
+
+pkg_remove() {
+	echo "removing $1"
+}
+
+pkg_list() {
+	for d in "$MUTINY_ROOT"/var/lib/pkg/*; do
+		[ -f "$d/files" ] && echo "${d##*/}"
+	done
+}
+
+pkg_search() {
+	for n in $(recipe_list); do
+		v=$(recipe_field "$(recipe_find "$n")" version)
+		case "$n $v" in *"$1"*) echo "$n $v" ;; esac
+	done
+}
+
+pkg_fetch() {
+	dir=$(recipe_find "$1") || { echo "pkg: cannot fetch $1" >&2; exit 1; }
+	pkg_get "$1" "$dir" || { echo "pkg: cannot fetch $1" >&2; exit 1; }
+}
+
+case "$1" in
+install) shift; pkg_install "$1" ;;
+remove) shift; pkg_remove "$1" ;;
+fetch) shift; pkg_fetch "$1" ;;
+list) pkg_list ;;
+search) shift; pkg_search "$1" ;;
+esac

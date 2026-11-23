@@ -1,0 +1,24 @@
+#!/bin/sh
+# mutinyos package manager
+
+libdir="${PKG_LIB:-$(dirname "$0")/../lib/pkg}"
+for f in repo checksum fetch tar deps; do
+	. "$libdir/$f"
+done
+
+usage() {
+	echo "usage: pkg install <name> | remove <name> | fetch <name>"
+	echo "       pkg list | search <word>"
+}
+
+case "$1" in
+install | remove | fetch | search) [ -n "$2" ] || { usage; exit 1; } ;;
+list) ;;
+*) usage; exit 1 ;;
+esac
+
+[ -n "$MUTINY_REPO" ] || { echo "pkg: MUTINY_REPO is not set" >&2; exit 1; }
+[ -n "$MUTINY_ROOT" ] || { echo "pkg: MUTINY_ROOT is not set" >&2; exit 1; }
+: "${MUTINY_BUILD:=/tmp/mutiny-build}"
+
+. "$libdir/../pkg-main"
