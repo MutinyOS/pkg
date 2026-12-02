@@ -6,9 +6,99 @@ for f in repo checksum fetch tar deps; do
 	. "$libdir/$f"
 done
 
+die() { echo "pkg: $1" >&2; exit 1; }
+
 usage() {
 	echo "usage: pkg install <name> | remove <name> | fetch <name>"
 	echo "       pkg list | search <word>"
+}
+
+lock() {
+	mkdir -p "$MUTINY_BUILD" || die "cannot make $MUTINY_BUILD"
+	mkdir "$MUTINY_BUILD/.lock" 2>/dev/null || die "another pkg is running"
+	trap 'rmdir "$MUTINY_BUILD/.lock" 2>/dev/null' EXIT
+}
+
+pkg_get() {
+	mkdir -p "$MUTINY_BUILD/$1" || return 1
+	for u in $(recipe_field "$2" sources); do
+		fetch "$u" "$MUTINY_BUILD/$1/${u##*/}" || return 1
+	done
+}
+
+pkg_one() {
+	dir=$(recipe_find "$1") || return 1
+	mf=$MUTINY_ROOT/var/lib/pkg/$1/files
+	list=$MUTINY_BUILD/$1/manifest
+	pkg_get "$1" "$dir" || return 1
+	mkdir -p "${mf%/*}" || return 1
+	: > "$list" || return 1
+	if [ -f "$dir/build" ]; then
+		target=$MUTINY_BUILD/$1/src
+		(cd "$MUTINY_ROOT" && find . | sort) > "$MUTINY_BUILD/$1/before"
+	else
+		target=$MUTINY_ROOT
+	fi
+	for u in $(recipe_field "$dir" sources); do
+		tar_unpack "$MUTINY_BUILD/$1/${u##*/}" "$target" || return 1
+		[ -f "$dir/build" ] ||
+			tar -tzf "$MUTINY_BUILD/$1/${u##*/}" |
+			sed 's|^\./||;/^$/d' >> "$list"
+	done
+	if [ -f "$dir/build" ]; then
+		(cd "$target" && MUTINY_ROOT=$MUTINY_ROOT sh "$dir/build") || return 1
+		(cd "$MUTINY_ROOT" && find . | sort) | comm -13 "$MUTINY_BUILD/$1/before" - |
+			sed 's|^\./||;/^$/d' >> "$list"
+	fi
+	cp "$list" "$mf" || return 1
+	# /dev/null keeps du off the cwd when nothing got installed
+	echo "$1 installed, $(sed "s|^|$MUTINY_ROOT/|" "$list" |
+		xargs du -k /dev/null | awk '{s += $1} END {print s + 0}')k"
+}
+
+pkg_install() {
+	order=$(deps_resolve "$1") || die "cannot resolve $1"
+	for n in $order; do
+		[ -f "$MUTINY_ROOT/var/lib/pkg/$n/files" ] && echo "$n is already installed" && continue
+		pkg_one "$n" || die "cannot install $n"
+	done
+}
+
+pkg_remove() {
+	mf=$MUTINY_ROOT/var/lib/pkg/$1/files
+	[ -f "$mf" ] || die "$1 is not installed"
+	# a path two manifests claim stays put
+	shared=$(grep -hxF -f "$mf" "$MUTINY_ROOT"/var/lib/pkg/*/files 2>/dev/null | sort | uniq -d)
+	# backwards so a dir is empty by the time we rmdir it
+	sed '1!G;h;$!d' "$mf" | while read -r p; do
+		[ -n "$p" ] || continue
+		echo "$shared" | grep -qxF "$p" && continue
+		if [ -d "$MUTINY_ROOT/$p" ]; then
+			rmdir "$MUTINY_ROOT/$p" 2>/dev/null
+		else
+			rm -f "$MUTINY_ROOT/$p"
+		fi
+	done
+	rm -rf "$MUTINY_ROOT/var/lib/pkg/$1"
+	echo "$1 removed"
+}
+
+pkg_list() {
+	for d in "$MUTINY_ROOT"/var/lib/pkg/*; do
+		[ -f "$d/files" ] && echo "${d##*/}"
+	done
+}
+
+pkg_search() {
+	for n in $(recipe_list); do
+		v=$(recipe_field "$(recipe_find "$n")" version)
+		case "$n $v" in *"$1"*) echo "$n $v" ;; esac
+	done
+}
+
+pkg_fetch() {
+	dir=$(recipe_find "$1") || die "cannot fetch $1"
+	pkg_get "$1" "$dir" || die "cannot fetch $1"
 }
 
 case "$1" in
@@ -17,8 +107,14 @@ list) ;;
 *) usage; exit 1 ;;
 esac
 
-[ -n "$MUTINY_REPO" ] || { echo "pkg: MUTINY_REPO is not set" >&2; exit 1; }
-[ -n "$MUTINY_ROOT" ] || { echo "pkg: MUTINY_ROOT is not set" >&2; exit 1; }
+[ -n "$MUTINY_REPO" ] || die "MUTINY_REPO is not set"
+[ -n "$MUTINY_ROOT" ] || die "MUTINY_ROOT is not set"
 : "${MUTINY_BUILD:=/tmp/mutiny-build}"
 
-. "$libdir/../pkg-main"
+case "$1" in
+install) shift; lock; pkg_install "$1" ;;
+remove) shift; lock; pkg_remove "$1" ;;
+fetch) shift; lock; pkg_fetch "$1" ;;
+list) pkg_list ;;
+search) shift; pkg_search "$1" ;;
+esac
