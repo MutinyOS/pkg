@@ -1,4 +1,25 @@
+# static busybox wget has no tls, so https is out of reach
 fetch() {
-	wget -O "$2" "$1" || { rm -f "$2"; echo "fetch: cannot get $1" >&2; return 1; }
-	[ -s "$2" ] || { rm -f "$2"; echo "fetch: empty file from $1" >&2; return 1; }
+	case "$1" in
+	https://*)
+		echo "fetch: tls is not available, $1 is https" >&2
+		return 1 ;;
+	esac
+
+	fetch_log=$(wget -O "$2" "$1" 2>&1)
+	fetch_rc=$?
+
+	# gnu wget upgrades to https silently, busybox just dies on it
+	case "$fetch_log" in
+	*https://*|*"url: https"*)
+		rm -f "$2"
+		echo "fetch: tls is not available, $1 redirects to https" >&2
+		return 1 ;;
+	esac
+
+	if [ "$fetch_rc" -ne 0 ] || [ ! -s "$2" ]; then
+		rm -f "$2"
+		echo "fetch: cannot get $1" >&2
+		return 1
+	fi
 }
