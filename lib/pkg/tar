@@ -5,5 +5,6 @@ tar_pack() {
 
 tar_unpack() {
 	mkdir -p "$2" || return 1
-	tar -xzf "$1" -C "$2"
+	# no -z, busybox tar autodetects gz, bz2 and xz
+	tar -xf "$1" -C "$2"
 }
