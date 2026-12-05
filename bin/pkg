@@ -42,7 +42,7 @@ pkg_one() {
 	for u in $(recipe_field "$dir" sources); do
 		tar_unpack "$MUTINY_BUILD/$1/${u##*/}" "$target" || return 1
 		[ -f "$dir/build" ] ||
-			tar -tzf "$MUTINY_BUILD/$1/${u##*/}" |
+			tar -tf "$MUTINY_BUILD/$1/${u##*/}" |
 			sed 's|^\./||;/^$/d' >> "$list"
 	done
 	if [ -f "$dir/build" ]; then
