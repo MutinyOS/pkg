@@ -1,8 +1,10 @@
+# a recipe is a dir with version, sources, depends in it
 repo_root() {
 	echo "$MUTINY_REPO"
 }
 
 recipe_find() {
+	[ -n "$1" ] || return 1
 	for c in core extra; do
 		if [ -d "$MUTINY_REPO/$c/$1" ]; then
 			echo "$MUTINY_REPO/$c/$1"
@@ -22,5 +24,6 @@ recipe_list() {
 }
 
 recipe_field() {
+	[ -f "$1/$2" ] || return 1
 	cat "$1/$2"
 }
